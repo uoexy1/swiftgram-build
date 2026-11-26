@@ -1,0 +1,66 @@
+# Builds Swiftgram from source, unsigned (fake-codesigning), the same way
+# Swiftgram's own CI does. The source is pinned to one commit.
+name: Build Swiftgram (unsigned)
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Swiftgram/Telegram-iOS commit"
+        required: true
+        default: "b460f1d8948e725331b34981cc2a563aeeae97fd" # 13.2.1, API layer 233
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 360
+    steps:
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
+          xcodebuild -version
+          # Other Xcodes and simulator runtimes aren't needed for a device build.
+          for x in /Applications/Xcode_27.app /Applications/Xcode_27.0*.app /Applications/Xcode_27.2*.app; do
+            [ -e "$x" ] && sudo rm -rf "$x"
+          done
+          xcrun simctl runtime delete all >/dev/null 2>&1 || true
+          sudo rm -rf ~/Library/Android /usr/local/share/dotnet ~/.dotnet ~/Library/Developer/CoreSimulator/Caches || true
+          df -h /
+
+      - name: Check out Swiftgram
+        uses: actions/checkout@v4
+        with:
+          repository: Swiftgram/Telegram-iOS
+          ref: ${{ inputs.commit }}
+          submodules: recursive
+          fetch-depth: 1
+          path: src
+
+      - name: Build the app
+        working-directory: src
+        run: |
+          set -x
+          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+          python3 -u build-system/Make/Make.py \
+            build \
+            --configurationPath=build-system/appstore-configuration.json \
+            --codesigningInformationPath=build-system/fake-codesigning \
+            --configuration=release_arm64 \
+            --buildNumber=100001
+          mkdir -p ../out
+          for f in bazel-out/applebin_ios-ios_arm*-opt-ST-*/bin/Telegram/Telegram.ipa; do cp "$f" ../out/; done
+          ls -la ../out
+          shasum -a 256 ../out/Telegram.ipa
+          df -h /
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: swiftgram-unsigned
+          path: out/Telegram.ipa
+          retention-days: 3
+          compression-level: 0
