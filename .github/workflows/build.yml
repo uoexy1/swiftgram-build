@@ -40,6 +40,24 @@ jobs:
           fetch-depth: 1
           path: src
 
+      # The fake profiles in the repo expired on 2026-10-30 (the fake cert is good to
+      # 2030). Re-sign each one with the same fake cert, changing only ExpirationDate.
+      - name: Renew fake provisioning profiles
+        working-directory: src/build-system/fake-codesigning
+        run: |
+          set -euo pipefail
+          T=$(mktemp -d)
+          openssl pkcs12 -in certs/SelfSigned.p12 -passin pass: -nodes -out "$T/fake.pem" 2>/dev/null \
+            || openssl pkcs12 -legacy -in certs/SelfSigned.p12 -passin pass: -nodes -out "$T/fake.pem"
+          for p in profiles/*.mobileprovision; do
+            security cms -D -i "$p" > "$T/p.plist"
+            echo "$p: $(plutil -extract ExpirationDate raw "$T/p.plist")"
+            plutil -replace ExpirationDate -date 2030-10-01T00:00:00Z "$T/p.plist"
+            openssl cms -sign -binary -nodetach -outform DER -signer "$T/fake.pem" -inkey "$T/fake.pem" -in "$T/p.plist" -out "$p"
+            security cms -D -i "$p" | plutil -extract ExpirationDate raw -
+          done
+          rm -rf "$T"
+
       - name: Build the app
         working-directory: src
         run: |
