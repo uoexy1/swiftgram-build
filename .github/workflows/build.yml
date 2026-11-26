@@ -73,15 +73,17 @@ jobs:
             --configuration=release_arm64 \
             --buildNumber=100001
           mkdir -p ../out
-          for f in bazel-out/applebin_ios-ios_arm*-opt-ST-*/bin/Telegram/Telegram.ipa; do cp "$f" ../out/; done
+          # Swiftgram's target is Telegram/Swiftgram, so the IPA is Swiftgram.ipa.
+          cp -L bazel-bin/Telegram/Swiftgram.ipa ../out/Swiftgram.ipa
           ls -la ../out
-          shasum -a 256 ../out/Telegram.ipa
+          shasum -a 256 ../out/Swiftgram.ipa
           df -h /
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: swiftgram-unsigned
-          path: out/Telegram.ipa
+          path: out/Swiftgram.ipa
+          if-no-files-found: error
           retention-days: 3
           compression-level: 0
