@@ -44,10 +44,13 @@ jobs:
         working-directory: src
         run: |
           set -x
+          # Swiftgram's build also needs sg_config; empty means its built-in defaults.
+          python3 -I -c 'import json; c = json.load(open("build-system/appstore-configuration.json")); c.setdefault("sg_config", ""); json.dump(c, open("../build-configuration.json", "w"), indent=1)'
+          cat ../build-configuration.json
           python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
           python3 -u build-system/Make/Make.py \
             build \
-            --configurationPath=build-system/appstore-configuration.json \
+            --configurationPath=../build-configuration.json \
             --codesigningInformationPath=build-system/fake-codesigning \
             --configuration=release_arm64 \
             --buildNumber=100001
